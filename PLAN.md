@@ -40,7 +40,15 @@ Status: **plan only — no code until you approve.** Research date: 2026-12-07.
 
 Why not D alone: it can't satisfy the speed-gate requirement as written, and it depends on early access I can't verify from here. Why not A alone: in your real car it only works if you fake the installer, which Google's trust check exists to prevent.
 
-## 3. Decisions I need from you
+## 3. Decisions (answered 2026-12-07)
+
+- **D1:** Samsung Galaxy S25 Ultra. Android version still to be checked (Settings → About phone → Software information). Path D needs Android 17.
+- **D2:** Option (ii): real-car use. The README documents the manual `adb install -i com.android.vending` step and its risks. Nothing is automated.
+- **D3:** 2025 Toyota RAV4 XLE. Toyota is **not** on any reported parked-video brand list, so Path D is unlikely to appear in this car for now. Path A plus D2 is the real-car route.
+- **D4:** Keep mirroring as an experimental source.
+- **Addendum, Path D speed signal:** Path D has no `CarHardwareManager`. To keep the rule "no speed data → no video", Path D also needs **phone GPS speed ≈ 0** (fresh fix) on top of the app being shown on the car display. Without location permission or a GPS fix, Path D video stays blocked.
+
+### Original questions
 
 - **D1. Phone:** Which model and Android version? Is it Android 17 yet? This decides whether Path D can run for you today.
 - **D2. Faking the installer for Path A in the real car:** Pick one: (i) don't support it, so Path A is DHU-only and Path D is for the car; or (ii) document the `adb install -i com.android.vending` step in README as your own manual choice, with the warning that it bypasses AA's install-source check and may break with any AA update. **My default is (i).** I won't automate either.
