@@ -31,6 +31,7 @@ import com.parkedplay.core.gate.PlaybackPolicy
 import com.parkedplay.core.mirror.BlackFrameDetector
 import com.parkedplay.core.mirror.DrmApps
 import com.parkedplay.core.mirror.ForegroundApp
+import com.parkedplay.core.player.WebCommand
 import com.parkedplay.core.sources.Source
 import com.parkedplay.core.web.WebViews
 import kotlinx.coroutines.MainScope
@@ -42,6 +43,7 @@ import kotlinx.coroutines.launch
  * What the car screen shows (Path A). Everything that can show video is hidden — and ExoPlayer is
  * detached from its surface — whenever the playback policy says video is not allowed.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class CarPresentation(outerContext: Context, display: Display) :
     Presentation(outerContext, display, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen) {
 
@@ -88,6 +90,7 @@ class CarPresentation(outerContext: Context, display: Display) :
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.BLACK)
+            isClickable = true // swallow taps so nothing underneath can be operated while blocked
             setPadding(dp(32), dp(32), dp(32), dp(32))
             addView(overlayTitle)
             addView(overlayDetail)
@@ -179,6 +182,9 @@ class CarPresentation(outerContext: Context, display: Display) :
         if (source is Source.WebPage) {
             ensureWeb(source.url)
             webContainer.visibility = if (showVideo) View.VISIBLE else View.INVISIBLE
+            // Blocked without audio: suspend the page entirely so autoplay (e.g. YouTube's next video) can't
+            // restart sound. enforceWebSilence() re-checks every second as a backstop.
+            if (!policy.videoAllowed && !policy.audioAllowed) webView?.onPause() else webView?.onResume()
         } else {
             destroyWeb()
             webContainer.visibility = View.GONE
@@ -263,6 +269,7 @@ class CarPresentation(outerContext: Context, display: Display) :
     private val drmCheck = object : Runnable {
         override fun run() {
             handler.postDelayed(this, 1_000)
+            enforceWebSilence()
             if (mirrorView.visibility != View.VISIBLE || !mirrorSurfaceReady) return
             val bmp = Bitmap.createBitmap(96, 54, Bitmap.Config.ARGB_8888)
             runCatching {
@@ -281,6 +288,12 @@ class CarPresentation(outerContext: Context, display: Display) :
                 }, handler)
             }.onFailure { bmp.recycle() }
         }
+    }
+
+    private fun enforceWebSilence() {
+        val policy = AppGraph.guard.policy.value
+        val web = webView ?: return
+        if (!policy.videoAllowed && !policy.audioAllowed) WebViews.apply(web, WebCommand.PAUSE)
     }
 
     private fun text(sizeSp: Float, color: Int) = TextView(context).apply {

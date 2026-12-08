@@ -25,11 +25,14 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.parkedplay.AppGraph
 import com.parkedplay.core.gate.PlaybackPolicy
+import com.parkedplay.core.player.WebCommand
+import kotlinx.coroutines.delay
 import com.parkedplay.core.sources.Source
 import com.parkedplay.core.web.WebViews
 
 /** ExoPlayer output. When [attached] is false the view lets go of the player (video hidden, audio unaffected). */
 @Composable
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun ExoVideo(attached: Boolean, modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
@@ -47,14 +50,27 @@ fun ExoVideo(attached: Boolean, modifier: Modifier = Modifier) {
 
 /** Web page player. Kept composed while blocked (so audio-only can continue) but made invisible. */
 @Composable
-fun WebVideo(url: String, visible: Boolean, modifier: Modifier = Modifier) {
+fun WebVideo(url: String, policy: PlaybackPolicy, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val webView = remember(url) { WebViews.create(context).apply { loadUrl(url) } }
     DisposableEffect(webView) { onDispose { webView.destroy() } }
     LaunchedEffect(webView) {
         AppGraph.player.webCommands.collect { WebViews.apply(webView, it) }
     }
-    AndroidView(factory = { webView }, modifier = modifier.alpha(if (visible) 1f else 0f))
+    val silenced = !policy.videoAllowed && !policy.audioAllowed
+    LaunchedEffect(webView, silenced) {
+        if (!silenced) {
+            webView.onResume()
+            return@LaunchedEffect
+        }
+        // Suspend the page and keep re-pausing so autoplay can't restart sound while blocked.
+        webView.onPause()
+        while (true) {
+            WebViews.apply(webView, WebCommand.PAUSE)
+            delay(1_000)
+        }
+    }
+    AndroidView(factory = { webView }, modifier = modifier.alpha(if (policy.videoAllowed) 1f else 0f))
 }
 
 /** The video area used by the phone and by the Path D car layout. */
@@ -70,7 +86,7 @@ fun VideoArea(
             is Source.MediaUrl, is Source.LocalFile ->
                 ExoVideo(attached = policy.videoAllowed, modifier = Modifier.fillMaxSize())
             is Source.WebPage ->
-                WebVideo(source.url, visible = policy.videoAllowed, modifier = Modifier.fillMaxSize())
+                WebVideo(source.url, policy, modifier = Modifier.fillMaxSize())
             Source.Mirror -> CenterMessage(
                 "Mirroring is shown on the car screen (Android Auto).", null, bigText,
             )
